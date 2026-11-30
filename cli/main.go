@@ -347,8 +347,8 @@ func printInvoicePreview(inv invoicing.Invoice) {
 	if inv.QuantityUnit == "day" {
 		unit = "d"
 	}
-	for _, li := range inv.LineItems {
-		fmt.Printf("  %s -> %s  %5.2f%s  %s\n", li.From.Format("2006-01-02 15:04"), li.To.Format("15:04"), li.Hours, unit, li.Task)
+	for _, li := range inv.BilledLineItems() {
+		fmt.Printf("  %s -> %s  %4.1f%s  %s\n", li.From.Format("2006-01-02 15:04"), li.To.Format("15:04"), li.Hours, unit, li.Task)
 	}
 	suffix := "hr"
 	qty := "hours"
@@ -360,15 +360,15 @@ func printInvoicePreview(inv invoicing.Invoice) {
 	if inv.RateIncludesVAT && inv.VATPercent > 0 {
 		incl = " incl VAT"
 	}
-	if len(inv.LineItems) > 0 {
-		fmt.Printf("%.2f %s x %.2f %s/%s%s\n", inv.TotalHours, qty, inv.Rate, inv.Currency, suffix, incl)
+	if len(inv.BilledLineItems()) > 0 {
+		fmt.Printf("%.1f %s x %.2f %s/%s%s\n", inv.TotalHours, qty, inv.Rate, inv.Currency, suffix, incl)
 	}
 	if len(inv.Expenses) > 0 {
 		fmt.Println("expenses:")
 		for _, e := range inv.Expenses {
 			fmt.Println("  " + e.Summary())
 		}
-		if len(inv.LineItems) > 0 {
+		if len(inv.BilledLineItems()) > 0 {
 			fmt.Printf("time subtotal %.2f\n", inv.TimeSubtotal)
 		}
 		fmt.Printf("expenses subtotal %.2f\n", inv.ExpensesSubtotal)

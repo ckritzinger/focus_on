@@ -52,6 +52,20 @@ type Invoice struct {
 	Expenses         []Expense  `toml:"expense,omitempty"`
 }
 
+// BilledLineItems is the line items with a nonzero quantity — what the PDF
+// and previews show. Sessions shorter than 3 minutes round to 0.0 (see
+// roundQty); they stay in LineItems so they're marked invoiced with
+// everything else, but printing them would just be clutter.
+func (inv Invoice) BilledLineItems() []LineItem {
+	var out []LineItem
+	for _, li := range inv.LineItems {
+		if li.Hours > 0 {
+			out = append(out, li)
+		}
+	}
+	return out
+}
+
 func invoicesDir(dataDir string) string {
 	return filepath.Join(dataDir, "invoices")
 }
