@@ -63,7 +63,7 @@ func RenderIn(inv invoicing.Invoice, business manifest.Business, client manifest
 
 	r.header(inv, business)
 	r.billTo(client)
-	if len(inv.LineItems) > 0 {
+	if len(inv.BilledLineItems()) > 0 {
 		r.lineItems(inv)
 	}
 	if len(inv.Expenses) > 0 {
@@ -250,11 +250,11 @@ func (r renderer) lineItems(inv invoicing.Invoice) {
 	r.borderedCell(colAmountW, 7, "Amount", "R", true, 1)
 
 	pdf.SetFont("Helvetica", "", 9)
-	for _, li := range inv.LineItems {
+	for _, li := range inv.BilledLineItems() {
 		amount := li.Hours * inv.Rate
 		r.borderedCell(colDateW, 6, li.From.Format("2006-01-02"), "L", false, 0)
 		r.borderedCell(taskColW, 6, r.truncate(li.Task, taskColW-2), "L", false, 0)
-		r.borderedCell(colHoursW, 6, fmt.Sprintf("%.2f", li.Hours), "R", false, 0)
+		r.borderedCell(colHoursW, 6, fmt.Sprintf("%.1f", li.Hours), "R", false, 0)
 		r.borderedCell(colAmountW, 6, fmt.Sprintf("%.2f", amount), "R", false, 1)
 	}
 	pdf.Ln(4)
@@ -320,16 +320,16 @@ func (r renderer) totals(inv invoicing.Invoice) {
 	}
 
 	pdf.SetFont("Helvetica", "", 10)
-	if len(inv.LineItems) > 0 {
+	if len(inv.BilledLineItems()) > 0 {
 		r.cell(labelW, 6, fmt.Sprintf("Total %s (at %.2f %s/%s%s)", strings.ToLower(qtyHeader(inv)), inv.Rate, inv.Currency, unit, rateNote), "R", false)
-		r.cellLn(colAmountW, 6, fmt.Sprintf("%.2f", inv.TotalHours), "R", false)
+		r.cellLn(colAmountW, 6, fmt.Sprintf("%.1f", inv.TotalHours), "R", false)
 	}
 	if len(inv.Expenses) > 0 {
 		exVAT := ""
 		if inv.VATPercent > 0 {
 			exVAT = " ex VAT"
 		}
-		if len(inv.LineItems) > 0 {
+		if len(inv.BilledLineItems()) > 0 {
 			r.cell(labelW, 6, "Time"+exVAT, "R", false)
 			r.cellLn(colAmountW, 6, fmt.Sprintf("%.2f", inv.TimeSubtotal), "R", false)
 		}

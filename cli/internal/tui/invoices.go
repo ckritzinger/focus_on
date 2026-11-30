@@ -42,11 +42,11 @@ func invoiceTotals(inv invoicing.Invoice) string {
 		incl = " incl VAT"
 	}
 	var lines []string
-	if len(inv.LineItems) > 0 {
-		lines = append(lines, fmt.Sprintf("%.2f %s × %.2f %s/%s%s", inv.TotalHours, unit, inv.Rate, inv.Currency, short, incl))
+	if len(inv.BilledLineItems()) > 0 {
+		lines = append(lines, fmt.Sprintf("%.1f %s × %.2f %s/%s%s", inv.TotalHours, unit, inv.Rate, inv.Currency, short, incl))
 	}
 	if len(inv.Expenses) > 0 {
-		if len(inv.LineItems) > 0 {
+		if len(inv.BilledLineItems()) > 0 {
 			lines = append(lines, fmt.Sprintf("Time subtotal    %.2f", inv.TimeSubtotal))
 		}
 		lines = append(lines, fmt.Sprintf("Expenses         %.2f", inv.ExpensesSubtotal))
@@ -80,9 +80,9 @@ func (m Model) enterInvoicesList() (tea.Model, tea.Cmd) {
 func (m Model) invoiceListItems() []string {
 	items := []string{invoiceActionGenerate, invoiceActionSetLast, invoiceActionRecon}
 	for _, inv := range m.invoiceList {
-		label := fmt.Sprintf("%s — %s — %.2f %s (%d item(s))", inv.Number, inv.Project, inv.TotalAmount, inv.Currency, len(inv.LineItems))
+		label := fmt.Sprintf("%s — %s — %.2f %s (%d item(s))", inv.Number, inv.Project, inv.TotalAmount, inv.Currency, len(inv.BilledLineItems()))
 		if n := len(inv.Expenses); n > 0 {
-			label = fmt.Sprintf("%s — %s — %.2f %s (%d item(s), %d expense(s))", inv.Number, inv.Project, inv.TotalAmount, inv.Currency, len(inv.LineItems), n)
+			label = fmt.Sprintf("%s — %s — %.2f %s (%d item(s), %d expense(s))", inv.Number, inv.Project, inv.TotalAmount, inv.Currency, len(inv.BilledLineItems()), n)
 		}
 		if inv.Placeholder {
 			label = fmt.Sprintf("%s — placeholder (%s)", inv.Number, inv.Note)
@@ -307,15 +307,15 @@ func (m Model) viewInvoiceReview() string {
 	}
 
 	inv := m.invoicePreview
-	if len(inv.LineItems) == 0 && len(inv.Expenses) == 0 {
+	if len(inv.BilledLineItems()) == 0 && len(inv.Expenses) == 0 {
 		b.WriteString("Nothing unbilled for this project.\n\n")
 		b.WriteString(dimStyle.Render("esc back"))
 		return b.String()
 	}
 
 	unit := quantityUnitLabel(inv)
-	for _, li := range inv.LineItems {
-		b.WriteString(fmt.Sprintf("  %s → %s  %5.2f%s  %s\n",
+	for _, li := range inv.BilledLineItems() {
+		b.WriteString(fmt.Sprintf("  %s → %s  %4.1f%s  %s\n",
 			li.From.Format("2006-01-02 15:04"), li.To.Format("15:04"), li.Hours, unit[:1], li.Task))
 	}
 	if len(inv.Expenses) > 0 {
@@ -420,7 +420,7 @@ func (m Model) viewInvoiceDetail() string {
 		b.WriteString(fmt.Sprintf("Period: %s → %s\n", inv.PeriodFrom, inv.PeriodTo))
 	}
 	b.WriteString(invoiceTotals(inv) + "\n")
-	b.WriteString(fmt.Sprintf("%d line item(s)\n", len(inv.LineItems)))
+	b.WriteString(fmt.Sprintf("%d line item(s)\n", len(inv.BilledLineItems())))
 	for _, e := range inv.Expenses {
 		b.WriteString("  expense: " + e.Summary() + "\n")
 	}

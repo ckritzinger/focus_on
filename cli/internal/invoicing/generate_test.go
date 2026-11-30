@@ -288,3 +288,79 @@ func TestDateBoundsFilterOnToTimestamp(t *testing.T) {
 		t.Fatalf("expected only the September row with a --from bound, got %+v", inv.LineItems)
 	}
 }
+
+func TestLineItemsRoundToNearestTenth(t *testing.T) {
+	dataDir, man := setupProject(t,
+		`aaa,"Twenty minutes",2026-09-01T09:00:00Z,2026-09-01T09:20:00Z,true`, // 0.333h → 0.3
+		`bbb,"Forty minutes",2026-09-01T10:00:00Z,2026-09-01T10:40:00Z,true`,  // 0.667h → 0.7
+		`ccc,"Two minutes",2026-09-01T11:00:00Z,2026-09-01T11:02:00Z,true`,    // 0.033h → 0.0
+		`ddd,"Nine minutes",2026-09-01T12:00:00Z,2026-09-01T12:09:00Z,true`,   // 0.15h → 0.2
+	)
+
+	inv, err := Preview(dataDir, man, Options{ProjectSlug: "acme-website"})
+	if err != nil {
+		t.Fatalf("Preview: %v", err)
+	}
+	want := map[string]float64{"aaa": 0.3, "bbb": 0.7, "ccc": 0, "ddd": 0.2}
+	if len(inv.LineItems) != len(want) {
+		t.Fatalf("expected %d line items, got %+v", len(want), inv.LineItems)
+	}
+	for _, li := range inv.LineItems {
+		if li.Hours != want[li.UUID] {
+			t.Errorf("%s: hours = %v, want %v", li.UUID, li.Hours, want[li.UUID])
+		}
+	}
+	if inv.TotalHours != 1.2 {
+		t.Fatalf("TotalHours = %v, want 1.2", inv.TotalHours)
+	}
+
+	// The invoice must reconcile the way a client would check it: each
+	// printed line's hours × rate, summed, equals the time subtotal.
+	billed := inv.BilledLineItems()
+	if len(billed) != 3 {
+		t.Fatalf("expected the zero-hour line hidden, got %+v", billed)
+	}
+	var lineSum, hourSum float64
+	for _, li := range billed {
+		lineSum += roundMoney(li.Hours * inv.Rate)
+		hourSum += li.Hours
+	}
+	if roundMoney(lineSum) != inv.TimeSubtotal {
+		t.Fatalf("lines sum to %v, time subtotal is %v", lineSum, inv.TimeSubtotal)
+	}
+	if roundQty(hourSum) != inv.TotalHours {
+		t.Fatalf("hours column sums to %v, TotalHours is %v", hourSum, inv.TotalHours)
+	}
+	if inv.TotalAmount != 120 {
+		t.Fatalf("TotalAmount = %v, want 1.2 × 100 = 120", inv.TotalAmount)
+	}
+}
+
+func TestCommitMarksZeroHourLinesInvoiced(t *testing.T) {
+	dataDir, man := setupProject(t,
+		`aaa,"Real work",2026-09-01T09:00:00Z,2026-09-01T10:00:00Z,true`,
+		`bbb,"Two minutes",2026-09-01T11:00:00Z,2026-09-01T11:02:00Z,true`, // rounds to 0.0
+	)
+	if _, err := Commit(dataDir, man, Options{ProjectSlug: "acme-website"}); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	inv, err := Preview(dataDir, man, Options{ProjectSlug: "acme-website"})
+	if err != nil {
+		t.Fatalf("Preview: %v", err)
+	}
+	if len(inv.LineItems) != 0 {
+		t.Fatalf("zero-hour line should be billed with the rest, still unbilled: %+v", inv.LineItems)
+	}
+}
+
+func TestCommitRefusesOnlyZeroHourLines(t *testing.T) {
+	dataDir, man := setupProject(t,
+		`aaa,"Two minutes",2026-09-01T11:00:00Z,2026-09-01T11:02:00Z,true`,
+	)
+	if _, err := Commit(dataDir, man, Options{ProjectSlug: "acme-website"}); err == nil {
+		t.Fatalf("expected an error committing an invoice worth nothing")
+	}
+	if invoices, _ := ListLedgers(dataDir); len(invoices) != 0 {
+		t.Fatalf("no ledger file should be written, found %d", len(invoices))
+	}
+}

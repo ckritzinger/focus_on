@@ -5,6 +5,7 @@ package invoicing
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"sort"
 	"time"
@@ -79,10 +80,14 @@ func Preview(dataDir string, man manifest.Manifest, opts Options) (Invoice, erro
 		if billing.Unit == manifest.RateUnitDay {
 			qty = qty / billing.HoursPerDay
 		}
+		// Bill each line at the precision it's printed (see roundQty), so
+		// every line's qty × rate is its amount and the columns add up.
+		qty = roundQty(qty)
 		items = append(items, LineItem{UUID: r.UUID, Task: r.Task, From: r.From, To: *r.To, Hours: qty})
 		totalHours += qty
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].From.Before(items[j].From) })
+	totalHours = roundQty(totalHours) // float noise from summing tenths
 
 	allExpenses, err := ReadExpenses(dataDir, opts.ProjectSlug)
 	if err != nil {
@@ -129,17 +134,26 @@ func Preview(dataDir string, man manifest.Manifest, opts Options) (Invoice, erro
 	return inv, nil
 }
 
+// roundQty rounds a billed quantity (hours or days) to the nearest tenth —
+// 6-minute billing blocks for hourly rates. Rounding to nearest rather than
+// down keeps it fair over many short sessions: the ups and downs cancel.
+func roundQty(q float64) float64 {
+	return math.Round(q*10) / 10
+}
+
 // Commit runs Preview, then assigns the next invoice number, writes the
 // ledger file, and appends invoiced.csv rows for every billed UUID — the
 // actual double-billing-prevention write (spec_v2.md, "Double-billing
 // prevention") — before bumping the project's scan-skip cursor. Refuses to
-// create an empty invoice: nothing unbilled means nothing to commit.
+// create an empty invoice: nothing unbilled means nothing to commit. Lines
+// that round to zero don't count, but they're still recorded as billed
+// alongside real lines, so a 2-minute session doesn't linger forever.
 func Commit(dataDir string, man manifest.Manifest, opts Options) (Invoice, error) {
 	inv, err := Preview(dataDir, man, opts)
 	if err != nil {
 		return Invoice{}, err
 	}
-	if len(inv.LineItems) == 0 && len(inv.Expenses) == 0 {
+	if len(inv.BilledLineItems()) == 0 && len(inv.Expenses) == 0 {
 		return Invoice{}, fmt.Errorf("nothing unbilled for project %q in that range", opts.ProjectSlug)
 	}
 
